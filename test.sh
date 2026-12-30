@@ -20,8 +20,11 @@ grep -zqx 'apple,j716s' /sys/firmware/devicetree/base/compatible || fail "Expect
 [[ $(digest <pr236) == "$archive" ]] || fail "Test archive differs."
 baseline() {
   echo "Kernel $kernel"
-  echo "Failed units: $(systemctl list-units --state=failed --no-legend --plain --no-pager | wc -l || echo unknown)"
-  echo "Kernel error entries: $(sudo journalctl -k -b -p err --quiet -o cat --no-pager | wc -l || echo unknown)"
+  local units errors
+  units=$(systemctl list-units --state=failed --no-legend --plain --no-pager | wc -l) || units=unknown
+  errors=$(sudo journalctl -k -b -p err --quiet -o json --no-pager | wc -l) || errors=unknown
+  echo "Failed units: $units"
+  echo "Kernel error entries: $errors"
   if [[ -e /sys/fs/selinux/enforce ]]; then
     echo "SELinux active. Review denials locally before reporting."
   else
@@ -37,6 +40,8 @@ case ${1:-prepare} in
   after)
     [[ -f before.txt && -f boot-id ]] || fail "Return to the directory used to stage the test."
     [[ $(cat boot-id) != "$(cat /proc/sys/kernel/random/boot_id)" ]] || fail "Still on the preparation boot."
+    umask 077
+    exec > >(tee result.txt)
     echo "PR 236 / $head / M5 Pro J716s"
     echo "BEFORE"; cat before.txt
     echo "NOW"; baseline | tee after.txt
